@@ -51,23 +51,40 @@ CREATE TABLE product_images (
 
 ```bash
 pip install -r requirements.txt
-python scraper.py
+python scraper.py --limit 100 --concurrency 10
 ```
 
-You'll be prompted for a search keyword (currently used for logging
-purposes — the crawl target itself is `books.toscrape.com`'s catalogue).
-The scraper stops once it hits 1000 products or runs out of pages.
+Options: `--limit`, `--concurrency`, `--proxy` (or `$PROXY_URL`), `--max-mb`,
+`--jitter`, `--db`, `--query`. Every request is measured (status, latency,
+bytes) and summarised in `Execution_Log.txt`.
 
-Output:
-- `ecommerce_harvest.db` — SQLite database with all scraped products and
-  images (not included in this repo — generated on your own run)
-- `Execution_Log.txt` — summary of the run (also generated locally, not
-  committed)
+Output (generated locally, not committed):
+- `ecommerce_harvest.db` - SQLite database with products and images
+- `Execution_Log.txt` - run summary: success rate, retries, latency, traffic
+
+## Proxy benchmarking
+
+`benchmark.py` fetches the same product URLs through each proxy at several
+concurrency levels and compares them with a direct baseline.
+
+```bash
+python benchmark.py --pages 100 --levels 5,10,25 \
+    --proxy residential=http://USER:PASS@HOST:PORT \
+    --proxy mobile=http://USER:PASS@HOST2:PORT \
+    --max-mb 40
+```
+
+- Product URLs are collected once, directly, so listing pages don't use proxy traffic
+- `--max-mb` caps total proxied traffic across all runs (checked per request,
+  so it can overshoot by roughly `concurrency` pages)
+- Traffic is counted from decompressed response bodies, excluding headers, so
+  treat it as an estimate and compare with the provider's dashboard
+- Outputs `benchmark_results.csv` (summary per config/level) and
+  `benchmark_requests.csv` (one row per URL)
+- Keep credentials in environment variables or shell history, not in the repo
 
 ## Notes / possible next steps
 
-- Currently single-threaded database writes via one writer task — fine
-  at this scale, but a batch-insert approach would scale further
-- Retry logic is basic (fixed 3 attempts); could add exponential backoff
-- No `robots.txt` checking yet — worth adding before pointing this at any
-  real, non-sandbox site
+- Batch inserts would scale the single writer task further
+- Add a `robots.txt` check before pointing this at any non-sandbox site
+- Latency is for the final attempt of each URL; retries are counted separately
